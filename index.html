@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>R6 Siege: Guess Who? // Tactical Edition</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">6</span>
+        <div>
+          <h1>SIEGE // GUESS WHO</h1>
+          <p class="subtitle">FULL ROSTER • UP TO 10 PLAYERS</p>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <button id="soundToggleBtn" class="btn btn-xs btn-secondary" title="Toggle Tactical Audio">🔊 SFX ON</button>
+        <span class="status-dot" id="connDot"></span>
+        <span id="connStatus">OFFLINE // LOBBY</span>
+        <span class="room-pill hidden" id="roomPill" title="Click to copy Room ID">
+          ROOM: <strong id="displayRoomId">-----</strong>
+        </span>
+      </div>
+    </header>
+
+    <!-- LOBBY VIEW -->
+    <main id="lobbyView" class="lobby-container">
+      <div class="lobby-card">
+        <div class="lobby-header-row">
+          <div>
+            <h2>TACTICAL BRIEFING & DEPLOYMENT</h2>
+            <p class="lobby-desc">
+              Play 1v1, up to <strong>10-player Free-For-All Target Hunt</strong>, or challenge the Tactical AI.
+            </p>
+          </div>
+          <div class="callsign-box">
+            <label for="playerNameInput">YOUR CALLSIGN</label>
+            <input type="text" id="playerNameInput" maxlength="16" placeholder="Operator_01" />
+          </div>
+        </div>
+
+        <div class="lobby-grid">
+          <!-- Host Room -->
+          <div class="lobby-box">
+            <h3>1. HOST OPERATION (2–10 PLAYERS)</h3>
+            <p>Configure the board size and generate a Room Code for your squad.</p>
+
+            <div class="setting-row">
+              <label for="boardSizeSelect">BOARD SIZE:</label>
+              <select id="boardSizeSelect">
+                <option value="24">24 Operators (Classic)</option>
+                <option value="36" selected>36 Operators (Extended)</option>
+                <option value="72">72 Operators (Full Siege Chaos)</option>
+              </select>
+            </div>
+
+            <button id="createRoomBtn" class="btn btn-primary">CREATE MULTIPLAYER ROOM</button>
+
+            <div id="hostWaitBox" class="wait-box hidden">
+              <div class="code-row">
+                <div>
+                  <small>ROOM CODE</small>
+                  <div class="code-display" id="hostCodeDisplay">-----</div>
+                </div>
+                <button id="copyCodeBtn" class="btn btn-sm btn-secondary">COPY</button>
+              </div>
+              <div class="lobby-roster-box">
+                <div class="roster-title">CONNECTED SQUAD (<span id="playerCountLabel">1</span>/10)</div>
+                <ul id="lobbyPlayerList" class="player-list"></ul>
+              </div>
+              <button id="startMatchBtn" class="btn btn-primary" disabled>
+                START MATCH (NEED 2+ PLAYERS)
+              </button>
+            </div>
+          </div>
+
+          <!-- Join Room -->
+          <div class="lobby-box">
+            <h3>2. JOIN OPERATION</h3>
+            <p>Enter the 5-character Room Code shared by the match host.</p>
+            <div class="join-input-group">
+              <input
+                type="text"
+                id="joinCodeInput"
+                maxlength="6"
+                placeholder="E.G. R6X9A"
+                autocomplete="off"
+              />
+              <button id="joinRoomBtn" class="btn btn-primary">JOIN</button>
+            </div>
+            <p id="joinError" class="error-text"></p>
+
+            <div id="guestWaitBox" class="wait-box hidden">
+              <p class="pulse-text">Connected to squad! Waiting for Host to launch...</p>
+              <ul id="guestPlayerList" class="player-list"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"><span>OR</span></div>
+
+        <!-- Solo AI Mode -->
+        <div class="solo-box">
+          <div class="solo-controls">
+            <select id="soloBoardSizeSelect">
+              <option value="24">24 Operators</option>
+              <option value="36" selected>36 Operators</option>
+              <option value="72">72 Operators (Full Roster)</option>
+            </select>
+            <button id="soloModeBtn" class="btn btn-secondary">
+              🎯 SOLO VS SMART TACTICAL AI
+            </button>
+          </div>
+          <span class="hint-text">Ask any custom natural-language question—the AI answers in full sentences and uses optimal deduction.</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- GAME VIEW -->
+    <main id="gameView" class="game-layout hidden">
+      <!-- LEFT / MAIN BOARD -->
+      <section class="board-section">
+        <!-- Phase & Turn Banner -->
+        <div class="game-banner" id="gameBanner">
+          <div class="banner-left">
+            <span class="phase-tag" id="phaseTag">SETUP PHASE</span>
+            <h2 id="bannerTitle">SELECT YOUR SECRET OPERATOR</h2>
+          </div>
+          <div class="banner-actions" id="setupActions">
+            <button id="randomSecretBtn" class="btn btn-secondary btn-sm">🎲 RANDOMIZE</button>
+            <button id="lockSecretBtn" class="btn btn-primary btn-sm" disabled>LOCK IN OPERATOR</button>
+          </div>
+          <div class="banner-actions hidden" id="playActions">
+            <button id="finalGuessBtn" class="btn btn-danger btn-sm">🎯 MAKE FINAL GUESS</button>
+            <button id="endTurnBtn" class="btn btn-primary btn-sm">END TURN ➔</button>
+          </div>
+        </div>
+
+        <!-- Filter & Search Bar -->
+        <div class="filter-bar">
+          <input type="text" id="boardSearchInput" class="search-input" placeholder="Search name, CTU, country..." />
+          <button class="chip filter-chip active" data-filter="all">ALL</button>
+          <button class="chip filter-chip" data-filter="Attacker">ATTACKERS</button>
+          <button class="chip filter-chip" data-filter="Defender">DEFENDERS</button>
+          <button class="chip filter-chip" data-filter="speed-3">3-SPD</button>
+          <button class="chip filter-chip" data-filter="speed-1">1-SPD</button>
+          <button class="chip filter-chip" data-filter="female">FEMALE</button>
+          <button id="resetEliminatedBtn" class="chip" title="Un-cross all cards">↺ RESET BOARD</button>
+        </div>
+
+        <!-- Operator Grid -->
+        <div id="operatorGrid" class="operator-grid"></div>
+      </section>
+
+      <!-- RIGHT SIDEBAR -->
+      <aside class="sidebar">
+        <!-- Squad Status & Target Tracker (for 2-10 players) -->
+        <div class="panel squad-panel">
+          <div class="panel-header">
+            <span>SQUAD & TARGET INTEL</span>
+            <span id="remainingCount">36 ACTIVE</span>
+          </div>
+          <div id="targetBanner" class="target-banner hidden">
+            🎯 YOUR TARGET TO DEDUCE: <strong id="targetPlayerName">---</strong>
+          </div>
+          <ul id="inGameRosterList" class="ingame-roster"></ul>
+        </div>
+
+        <!-- Your Secret Operator Card -->
+        <div class="panel secret-panel">
+          <div class="panel-header">
+            <span>YOUR SECRET IDENTITY</span>
+            <span id="lockStatusBadge" class="badge badge-wait">UNLOCKED</span>
+          </div>
+          <div id="secretOpDisplay" class="secret-op-box">
+            <div class="empty-secret">Click any operator on the board to pick your secret identity</div>
+          </div>
+        </div>
+
+        <!-- Comms & Quick-Ask Prompts -->
+        <div class="panel comms-panel">
+          <div class="panel-header">
+            <span>TACTICAL COMMS</span>
+            <span class="hint-mini">Ask anything!</span>
+          </div>
+
+          <div id="chatLog" class="chat-log"></div>
+
+          <!-- Quick Yes/No Reply Bar -->
+          <div id="quickReplyBar" class="quick-reply-bar hidden">
+            <span>REPLY TO TARGET:</span>
+            <button class="btn btn-yes btn-xs" data-reply="Yes, that applies to my operator.">YES</button>
+            <button class="btn btn-no btn-xs" data-reply="No, that does not match my operator.">NO</button>
+          </div>
+
+          <!-- Preset Attribute Chips -->
+          <div class="prompt-chips">
+            <button class="chip ask-chip" data-q="Is your operator an Attacker?">Attacker?</button>
+            <button class="chip ask-chip" data-q="Is your operator female?">Female?</button>
+            <button class="chip ask-chip" data-q="Is your operator a 3-speed?">3-Speed?</button>
+            <button class="chip ask-chip" data-q="Is your operator a 1-speed heavy armor?">1-Speed?</button>
+            <button class="chip ask-chip" data-q="Does your operator wear a helmet or mask?">Helmet/Mask?</button>
+            <button class="chip ask-chip" data-q="Is their gadget intel or trap based?">Intel/Trap?</button>
+            <button class="chip ask-chip" data-q="Is your operator from Europe?">European?</button>
+            <button class="chip ask-chip" data-q="Is your operator from North America?">North America?</button>
+          </div>
+
+          <form id="chatForm" class="chat-form">
+            <input
+              type="text"
+              id="chatInput"
+              placeholder="Ask AI or squad (e.g. 'Do they have a shield?')"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary btn-sm">SEND</button>
+          </form>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- OPERATOR INTEL MODAL -->
+  <div id="intelModal" class="modal hidden">
+    <div class="modal-card intel-card">
+      <button class="modal-close" id="closeIntelBtn">&times;</button>
+      <div id="intelContent"></div>
+    </div>
+  </div>
+
+  <!-- ENDGAME / REMATCH MODAL -->
+  <div id="endModal" class="modal hidden">
+    <div class="modal-card end-card">
+      <div id="endResultBadge" class="result-banner">VICTORY</div>
+      <h2 id="endTitle">TARGET IDENTIFIED</h2>
+      <p id="endSubtitle">Match summary</p>
+
+      <div class="reveal-grid" id="revealGrid"></div>
+
+      <div class="end-actions">
+        <button id="rematchBtn" class="btn btn-primary">PLAY AGAIN (NEW ROSTER)</button>
+        <button id="backLobbyBtn" class="btn btn-secondary">EXIT TO LOBBY</button>
+      </div>
+      <p id="rematchStatus" class="pulse-text hidden">Waiting for host / players...</p>
+    </div>
+  </div>
+
+  <script src="./operators.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
